@@ -1,0 +1,6 @@
+{
+  "primary": "shadcn-ui",
+  "libs": [
+    "prompt-kit"
+  ]
+}

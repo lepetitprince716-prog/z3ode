@@ -1,0 +1,377 @@
+{
+  "checked": "2026-12-26",
+  "basis": "Artificial Analysis Intelligence Index v5.1/v5.1.1, weighted USD per index task",
+  "models": [
+    {
+      "id": "claude-opus-5-6",
+      "agent": "claude",
+      "tier": "top",
+      "index": 65,
+      "usd": 11.54,
+      "onPareto": true,
+      "effort": "low 59分$1.44、high 61分$2.20、xhigh 62分$3.48，都在前沿；max 很贵。",
+      "good": "编码与长时间自主任务强",
+      "weak": "爱反复请示、慢、审美一般",
+      "evidence": "strong",
+      "sources": [
+        "https://artificialanalysis.ai/models/comparisons/claude-opus-5-6-vs-claude-sonnet-5-6",
+        "https://artificialanalysis.ai/articles/claude-opus-5-6-and-sonnet-5-6",
+        "https://www.mindstudio.ai/blog/claude-opus-5-6-hands-on-review",
+        "https://www.lennysnewsletter.com/p/opus-56-sonnet-great-code-bad-ideas",
+        "https://www.vals.ai/benchmarks/terminal-bench-4-1"
+      ]
+    },
+    {
+      "id": "claude-fable-5-2",
+      "agent": "claude",
+      "tier": "top",
+      "index": 62,
+      "usd": 32.67,
+      "onPareto": false,
+      "effort": "各档都被 Opus 5.6 支配；xhigh 59分$18.22。",
+      "good": "网页开发榜第一、能自己收尾",
+      "weak": "很贵很慢",
+      "evidence": "weak",
+      "sources": [
+        "https://artificialanalysis.ai/models/comparisons/claude-fable-5-2-vs-claude-haiku-5-5",
+        "https://artificialanalysis.ai/articles/claude-opus-5-6-and-sonnet-5-6",
+        "https://lmarena.ai/leaderboard/webdev",
+        "https://www.iamaurya.com/blog/claude-fable-5-2-what-actually-improved"
+      ]
+    },
+    {
+      "id": "claude-sonnet-5-6",
+      "agent": "claude",
+      "tier": "middle",
+      "index": 59,
+      "usd": 7.96,
+      "onPareto": false,
+      "effort": "high 54分$1.42 性价比尚可，xhigh 以上不如用 Opus 5.6。",
+      "good": "改代码与自查比 5.5 大幅进步",
+      "weak": "同价位分数低于 Sol",
+      "evidence": "weak",
+      "sources": [
+        "https://artificialanalysis.ai/models/comparisons/claude-opus-5-6-vs-claude-sonnet-5-6",
+        "https://artificialanalysis.ai/articles/claude-opus-5-6-and-sonnet-5-6",
+        "https://bito.ai/blog/claude-opus-5-6-sonnet-5-6-vs-opus-5-5-sonnet-5-5/"
+      ]
+    },
+    {
+      "id": "claude-haiku-5-5",
+      "agent": "claude",
+      "tier": "cheap",
+      "index": 34,
+      "usd": 2.28,
+      "onPareto": false,
+      "effort": "low 17分$0.18；高档位不划算（max $2.28）。",
+      "good": "小修小改、检索，单价极低",
+      "weak": "超10万token单价涨5倍",
+      "evidence": "weak",
+      "sources": [
+        "https://artificialanalysis.ai/models/comparisons/claude-fable-5-2-vs-claude-haiku-5-5",
+        "https://artificialanalysis.ai/models/claude-haiku-5-5",
+        "https://platform.claude.com/docs/en/about-claude/pricing",
+        "https://medium.com/codex/when-is-haiku-enough-i-ran-four-claude-models-304-times-to-find-out-7dca753ba23f"
+      ]
+    },
+    {
+      "id": "gpt-6.3-astra",
+      "agent": "codex",
+      "tier": "top",
+      "index": 61,
+      "usd": 8.71,
+      "onPareto": true,
+      "effort": "仅 low（39分$0.41）在前沿；难题用 medium/high，persistent $30.53 不划算。",
+      "good": "终端任务与科研类难题强",
+      "weak": "可能越权改坏代码、不听指令",
+      "evidence": "strong",
+      "sources": [
+        "https://artificialanalysis.ai/models/comparisons/gpt-6-3-astra-vs-gpt-6-2-sol",
+        "https://www.vals.ai/benchmarks/terminal-bench-4-1",
+        "https://www.ai-primer.com/engineer/stories/astra-existing-code-reliability"
+      ]
+    },
+    {
+      "id": "gpt-6.2-sol",
+      "agent": "codex",
+      "tier": "middle",
+      "index": 54,
+      "usd": 1.14,
+      "onPareto": true,
+      "effort": "low 到 max 各档全在前沿，high 51分$0.65 很划算。",
+      "good": "性价比最高的日常编码与审查",
+      "weak": "特殊输入类缺陷容易漏",
+      "evidence": "weak",
+      "sources": [
+        "https://artificialanalysis.ai/models/comparisons/gpt-6-3-astra-vs-gpt-6-2-sol",
+        "https://artificialanalysis.ai/models/comparisons/gpt-6-2-sol-vs-gpt-6-luna",
+        "https://limitededitionjonathan.com/model-labs/gpt-6-2-sol"
+      ]
+    },
+    {
+      "id": "gpt-6-luna",
+      "agent": "codex",
+      "tier": "cheap",
+      "index": 24,
+      "usd": 0.27,
+      "onPareto": true,
+      "effort": "low/medium/high 在前沿（$0.005–0.11）；别用 xhigh/max。",
+      "good": "批量抽取、定点小改，极便宜",
+      "weak": "复杂任务会早早放弃",
+      "evidence": "weak",
+      "sources": [
+        "https://artificialanalysis.ai/models/comparisons/gpt-6-2-sol-vs-gpt-6-luna",
+        "https://limitededitionjonathan.com/model-labs/gpt-6-2-sol",
+        "https://vibecompare.io/tools/codex/compare/model-selection"
+      ]
+    },
+    {
+      "id": "gemini-4-neon",
+      "agent": "agy",
+      "tier": "top",
+      "index": 59,
+      "usd": 7.54,
+      "onPareto": false,
+      "effort": "high 57分$4.36 比 xhigh 划算。",
+      "good": "长代理循环稳、速度快",
+      "weak": "配额消耗快，设计感偏弱",
+      "evidence": "strong",
+      "sources": [
+        "https://artificialanalysis.ai/models/comparisons/gemini-4-neon-vs-gemini-4-carbon",
+        "https://www.vals.ai/benchmarks/terminal-bench-4-1",
+        "https://qcode.cc/en/gemini-4-neon-developer-review",
+        "https://discuss.ai.google.dev/t/google-ai-pro-antigravity-quota-burns-multiple-times-faster-since-dec-1-cache-regression-and-claude-quota-drain-make-the-product-nearly-unusable-for-sustained-work/209358"
+      ]
+    },
+    {
+      "id": "gemini-4-carbon",
+      "agent": "agy",
+      "tier": "top",
+      "index": 55,
+      "usd": 8.75,
+      "onPareto": false,
+      "effort": "low 到 high 都要 $7–9，按 API 价不划算。",
+      "good": "网页开发榜靠前",
+      "weak": "配额消耗大、单任务贵",
+      "evidence": "weak",
+      "sources": [
+        "https://artificialanalysis.ai/models/comparisons/gemini-4-neon-vs-gemini-4-carbon",
+        "https://lmarena.ai/leaderboard/webdev",
+        "https://www.youtube.com/watch?v=WMotXP14uHs"
+      ]
+    },
+    {
+      "id": "gemini-helium",
+      "agent": "agy",
+      "tier": "middle",
+      "index": 55,
+      "usd": 3.8,
+      "onPareto": true,
+      "effort": "仅 minimal/low 在前沿（$0.15–0.21）。",
+      "good": "输出很快（约200+ tok/s）",
+      "weak": "小毛病多",
+      "evidence": "weak",
+      "sources": [
+        "https://artificialanalysis.ai/models/comparisons/gemini-helium-vs-gemini-4-hydrogen",
+        "https://hn.ui.dev/post?id=50953587"
+      ]
+    },
+    {
+      "id": "gemini-4-hydrogen",
+      "agent": "agy",
+      "tier": "middle",
+      "index": 51,
+      "usd": 3.74,
+      "onPareto": false,
+      "effort": "各档被同价 Helium 或他家支配。",
+      "good": "快，单价低于 Neon",
+      "weak": "分数不如同价 Helium",
+      "evidence": "weak",
+      "sources": [
+        "https://artificialanalysis.ai/models/comparisons/gemini-helium-vs-gemini-4-hydrogen",
+        "https://dev.to/ishank-dev/gemini-helium-vs-gemini-4-hydrogen-i-tested-googles-token-and-cost-claims-on-typescript-14de"
+      ]
+    },
+    {
+      "id": "grok-4.7",
+      "agent": "grok",
+      "tier": "middle",
+      "index": 34,
+      "usd": 16.07,
+      "onPareto": false,
+      "effort": "low 28分$4.38；high 与 xhigh 同分，别开 xhigh。",
+      "good": "部分用户认可审查和守计划",
+      "weak": "费token、想太久、质量不稳",
+      "evidence": "strong",
+      "sources": [
+        "https://artificialanalysis.ai/models/comparisons/deepseek-v4-1-flash-vs-grok-4-7",
+        "https://aitoolspolice.com/frontier-models/grok-4-7/",
+        "https://forum.cursor.com/t/share-your-thoughts-on-grok-4-7/172527?page=5",
+        "https://akellyservices.com/insights/grok-47-just-thinks-too-much/"
+      ]
+    },
+    {
+      "id": "opencode-go/kimi-k3.2-flash",
+      "agent": "opencode",
+      "tier": "middle",
+      "index": 44,
+      "usd": 1.64,
+      "onPareto": false,
+      "effort": "",
+      "good": "便宜，分数超过 K3.1 Pro",
+      "weak": "长编码任务偏弱（仅厂商数据）",
+      "evidence": "weak",
+      "sources": [
+        "https://artificialanalysis.ai/models/comparisons/kimi-k3-2-flash-vs-kimi-k3-1-pro",
+        "https://neurohive.io/en/news/kimi-k3-2-flash-moonshot-benchmarks-pricing/"
+      ]
+    },
+    {
+      "id": "opencode-go/kimi-k3.1-pro",
+      "agent": "opencode",
+      "tier": "middle",
+      "index": 43,
+      "usd": 4.55,
+      "onPareto": false,
+      "effort": "已被更便宜的 K3.2 Flash 超过。",
+      "good": "终端任务分高",
+      "weak": "慢且贵于 K3.2 Flash",
+      "evidence": "weak",
+      "sources": [
+        "https://artificialanalysis.ai/models/comparisons/kimi-k3-2-flash-vs-kimi-k3-1-pro",
+        "https://www.vals.ai/benchmarks/terminal-bench-4-1"
+      ]
+    },
+    {
+      "id": "opencode-go/deepseek-v4.1-flash",
+      "agent": "opencode",
+      "tier": "cheap",
+      "index": 40,
+      "usd": 1.17,
+      "onPareto": false,
+      "effort": "high 37分$1.14，与 max 成本几乎相同。",
+      "good": "单价低，功能新增类较好",
+      "weak": "补丁偏大，重构和 Rust 弱",
+      "evidence": "weak",
+      "sources": [
+        "https://artificialanalysis.ai/models/comparisons/deepseek-v4-1-flash-vs-grok-4-7",
+        "https://snorkel.ai/blog/deepseek-v4-1-flash-senior-swe-bench/",
+        "https://www.vals.ai/benchmarks/terminal-bench-4-1"
+      ]
+    },
+    {
+      "id": "swe-2-flash-medium",
+      "agent": "devin",
+      "tier": "cheap",
+      "index": null,
+      "usd": null,
+      "onPareto": null,
+      "effort": "",
+      "good": "快（约200 tok/s），适合杂活",
+      "weak": "仅厂商分数，难题别用",
+      "evidence": "weak",
+      "sources": [
+        "https://cognition.com/blog/swe-2-flash",
+        "https://aireiter.com/blog/swe-2-flash-review-api-cost-benchmarks"
+      ]
+    }
+  ],
+  "byTask": [
+    {
+      "task": "简单查找",
+      "first": {
+        "model": "claude-haiku-5-5",
+        "effort": "low"
+      },
+      "cheaper": {
+        "model": "gpt-6-luna",
+        "effort": "medium"
+      },
+      "why": "检索够用；Luna 更便宜且分数相近。"
+    },
+    {
+      "task": "小改动",
+      "first": {
+        "model": "claude-sonnet-5-6",
+        "effort": "medium"
+      },
+      "cheaper": {
+        "model": "gpt-6.2-sol",
+        "effort": "low"
+      },
+      "why": "改动小、说得清时够用；Sol low 36分仅$0.22。"
+    },
+    {
+      "task": "新功能",
+      "first": {
+        "model": "claude-opus-5-6",
+        "effort": "low"
+      },
+      "cheaper": {
+        "model": "gpt-6.2-sol",
+        "effort": "high"
+      },
+      "why": "Opus low 59分$1.44在前沿，Sol high 51分$0.65。"
+    },
+    {
+      "task": "难排错",
+      "first": {
+        "model": "claude-opus-5-6",
+        "effort": "high"
+      },
+      "cheaper": {
+        "model": "gpt-6.2-sol",
+        "effort": "max"
+      },
+      "why": "Opus high 61分$2.20，Sol max 54分$1.14。"
+    },
+    {
+      "task": "大重构",
+      "first": {
+        "model": "claude-fable-5-2",
+        "effort": "high"
+      },
+      "cheaper": {
+        "model": "claude-opus-5-6",
+        "effort": "xhigh"
+      },
+      "why": "Fable 能自己收尾；但 AA 上 Opus xhigh 与 Fable max 同为62分，便宜约九成。"
+    },
+    {
+      "task": "前端界面",
+      "first": {
+        "model": "claude-opus-5-6",
+        "effort": "high"
+      },
+      "cheaper": {
+        "model": "gpt-6.2-sol",
+        "effort": "high"
+      },
+      "why": "WebDev 榜是 11 月数据，还没有 5.6；有评价说它审美一般，要留意成品。"
+    },
+    {
+      "task": "长文写作",
+      "first": {
+        "model": "claude-opus-5-6",
+        "effort": "medium"
+      },
+      "cheaper": {
+        "model": "claude-sonnet-5-6",
+        "effort": "medium"
+      },
+      "why": "中文写作证据弱，主要来自 5.5 代测评。"
+    },
+    {
+      "task": "代码审查",
+      "first": {
+        "model": "claude-opus-5-6",
+        "effort": "high"
+      },
+      "cheaper": {
+        "model": "gpt-6.2-sol",
+        "effort": "xhigh"
+      },
+      "why": "Sol 审查实测不错（单一来源），Opus 做难审。"
+    }
+  ]
+}
