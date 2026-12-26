@@ -13,6 +13,7 @@ import { randomUUID } from "node:crypto"
 import { homedir } from "node:os"
 import type { AgentInfo, Item, Model, Permission, PlanStep, RunConfig } from "../shared/protocol"
 import { type Agent, clip, dataUrl, errorText, type Live, planStatus, pretty, type Role, type Sink, type Stored } from "./agent"
+import { unwrapped } from "./pasted"
 
 const EXECUTABLE = Bun.which("claude") ?? `${homedir()}/.local/bin/claude`
 
@@ -155,9 +156,6 @@ class Inbox implements AsyncIterable<SDKUserMessage> {
     }
   }
 }
-
-/** Words that reach Claude Code through a terminal are recorded inside a tag for pasted text. */
-export const unwrapped = (text: string) => /^<pasted_content id="(\w+)">\n([\s\S]*)\n<\/pasted_content id="\1">$/.exec(text.trim())?.[2] ?? text
 
 const chiefOptions = ({ url, token }: Role): Options => ({
   settingSources: [],
