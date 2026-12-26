@@ -2,6 +2,7 @@
 set -eu
 cd "$(dirname "$0")"
 bun install --frozen-lockfile
+(cd web && pnpm install --frozen-lockfile)
 bun run typecheck
 bun run test
-(cd web && pnpm install --frozen-lockfile && pnpm build)
+(cd web && pnpm build)
