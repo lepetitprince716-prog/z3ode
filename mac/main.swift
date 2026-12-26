@@ -5,7 +5,7 @@ import WebKit
 final class Server {
     struct Endpoint: Codable { let port: Int; let token: String }
 
-    private let state = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Herdr Desktop")
+    private let state = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/z3ode")
 
     /// Reuses the server that stayed behind for a running agent, or starts one.
     func connect(_ ready: @escaping (Endpoint) -> Void) {
@@ -28,10 +28,10 @@ final class Server {
         let output = Pipe()
         // A GUI app starts without the login shell's PATH and proxy settings, which the agent CLIs need.
         process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        process.arguments = ["-l", "-i", "-c", "exec \"$0\"", resources.appendingPathComponent("herdr-desktop-server").path]
+        process.arguments = ["-l", "-i", "-c", "exec \"$0\"", resources.appendingPathComponent("z3ode-server").path]
         process.environment = ProcessInfo.processInfo.environment.merging([
-            "HERDR_DESKTOP_TOKEN": token,
-            "HERDR_DESKTOP_WEB": resources.appendingPathComponent("web").path,
+            "Z3ODE_TOKEN": token,
+            "Z3ODE_WEB": resources.appendingPathComponent("web").path,
         ]) { $1 }
         process.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
         process.standardInput = FileHandle.nullDevice
@@ -75,7 +75,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false
         )
-        window.title = "Herdr"
+        window.title = "z3ode"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.toolbar = NSToolbar()
@@ -218,9 +218,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         }
         let main = NSMenu()
         main.items = [
-            submenu("Herdr", [
-                item("隐藏 Herdr", #selector(NSApplication.hide(_:)), "h"),
-                item("退出 Herdr", #selector(NSApplication.terminate(_:)), "q"),
+            submenu("z3ode", [
+                item("隐藏 z3ode", #selector(NSApplication.hide(_:)), "h"),
+                item("退出 z3ode", #selector(NSApplication.terminate(_:)), "q"),
             ]),
             submenu("编辑", [
                 item("撤销", Selector(("undo:")), "z"),

@@ -14,7 +14,7 @@ function call(method: string): Promise<any> {
     Bun.connect({
       unix: SOCKET,
       socket: {
-        open: (s) => void s.write(`${JSON.stringify({ id: "herdr-desktop", method, params: {} })}\n`),
+        open: (s) => void s.write(`${JSON.stringify({ id: "z3ode", method, params: {} })}\n`),
         data(s, chunk) {
           reply += chunk.toString("utf8")
           if (reply.includes("\n")) s.end()

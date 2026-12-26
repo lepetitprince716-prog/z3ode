@@ -5,7 +5,7 @@ import WebKit
 
 enum Attachments {
     static let folder = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Application Support/Herdr Desktop/attachments")
+        .appendingPathComponent("Library/Application Support/z3ode/attachments")
     private static let sendable: [UTType] = [.png, .jpeg, .gif, .webP]
     private static let maxBytes = 3_500_000
     private static let maxSide = 2400

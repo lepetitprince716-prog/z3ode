@@ -3,7 +3,7 @@ import { homedir } from "node:os"
 import { join } from "node:path"
 import type { Image } from "../shared/protocol"
 
-const FOLDER = join(homedir(), "Library/Application Support/Herdr Desktop/attachments")
+const FOLDER = join(homedir(), "Library/Application Support/z3ode/attachments")
 
 /** Agents inside Herdr are reached through a terminal, so they get the paths of pictures. */
 export function saveImages(images: Image[]): string[] {

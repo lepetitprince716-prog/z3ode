@@ -62,7 +62,7 @@ export async function startDictation(key: string, agent: AgentInfo, cwd?: string
   // The permission question can stay open for long, and by then the user may have stopped or moved on.
   if (state.now !== now) return
   if (allowed === false) {
-    saveDraft(key, { error: "麦克风没有放行，在系统设置的「隐私与安全性」里给 Herdr Desktop 打开。" })
+    saveDraft(key, { error: "麦克风没有放行，在系统设置的「隐私与安全性」里给 z3ode 打开。" })
     return end()
   }
   if (own) await request("dictate", { action: "start", agent: agent.id as DictatingAgent })

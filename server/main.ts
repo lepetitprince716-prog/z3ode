@@ -7,11 +7,11 @@ import { serveMcp } from "./chief/mcp"
 import { Hub } from "./hub"
 import { Store } from "./store"
 
-const token = process.env.HERDR_DESKTOP_TOKEN
-const web = process.env.HERDR_DESKTOP_WEB
-if (!token || !web) throw new Error("HERDR_DESKTOP_TOKEN and HERDR_DESKTOP_WEB are required")
+const token = process.env.Z3ODE_TOKEN
+const web = process.env.Z3ODE_WEB
+if (!token || !web) throw new Error("Z3ODE_TOKEN and Z3ODE_WEB are required")
 
-const state = process.env.HERDR_DESKTOP_STATE ?? join(homedir(), "Library/Application Support/Herdr Desktop")
+const state = process.env.Z3ODE_STATE ?? join(homedir(), "Library/Application Support/z3ode")
 const hub = new Hub(new Store(join(state, "state.json")), join(state, "dictation"), join(state, "chief"))
 const chiefToken = crypto.randomUUID()
 
@@ -60,7 +60,7 @@ const listen = () => {
     return serve(0)
   }
 }
-const server = process.env.HERDR_DESKTOP_STATE ? serve(0) : listen()
+const server = process.env.Z3ODE_STATE ? serve(0) : listen()
 
 hub.chief.role = { url: `http://127.0.0.1:${server.port}/mcp`, token: chiefToken }
 

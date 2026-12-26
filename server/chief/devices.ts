@@ -2,7 +2,7 @@ import { homedir } from "node:os"
 import type { Device } from "../../shared/protocol"
 
 /** Which machines there are is the user's business, so it is read from a file of theirs. */
-const SETTINGS = `${homedir()}/Library/Application Support/Herdr Desktop/devices.json`
+const SETTINGS = `${homedir()}/Library/Application Support/z3ode/devices.json`
 const FRESH_MS = 60_000
 
 type Settings = { command: string[]; names?: Record<string, string> }

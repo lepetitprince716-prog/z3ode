@@ -26,7 +26,7 @@ function connect(): Promise<Rpc> {
         threads.clear()
       },
     })
-    await rpc.call("initialize", { clientInfo: { name: "herdr_desktop", title: "Herdr", version: "0.1.0" }, capabilities: { experimentalApi: true } })
+    await rpc.call("initialize", { clientInfo: { name: "z3ode", title: "z3ode", version: "0.1.0" }, capabilities: { experimentalApi: true } })
     rpc.notify("initialized")
     return rpc
   })()

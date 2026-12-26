@@ -1,6 +1,6 @@
 # z3ode
 
-A Mac window for the coding agents on your computer. The app it builds is called Herdr Desktop. Its interface is in Chinese. It talks to each CLI over its own structured protocol, so no terminal is shown.
+A Mac app for the coding agents on your computer. Its interface is in Chinese. It talks to each CLI over its own structured protocol, so no terminal is shown.
 
 | Agent | Protocol |
 | --- | --- |
@@ -44,9 +44,10 @@ You need macOS on Apple silicon, Xcode's command line tools, [Bun](https://bun.s
 
 ```sh
 ./build.sh build
+open build/z3ode.app
 ```
 
-`HERDR_DESKTOP_ICON` names an `.icns` file for the app; images are not kept in this repository. `HERDR_DESKTOP_IDENTITY` names a signing identity. Without one, macOS asks for the microphone again after every build. `HERDR_DESKTOP_BUNDLE_ID` replaces the bundle identifier.
+`Z3ODE_ICON` names an `.icns` file for the app; images are not kept in this repository. `Z3ODE_IDENTITY` names a signing identity. Without one, macOS asks for the microphone again after every build.
 
 ## Where things are
 
@@ -54,7 +55,7 @@ You need macOS on Apple silicon, Xcode's command line tools, [Bun](https://bun.s
 - `server/chief/`: the chief's instructions and tools, the relay, the model table and the Herdr hosting.
 - `web/`: the interface.
 - `mac/`: the window, notifications, files dropped from other apps and on-device dictation.
-- `~/Library/Application Support/Herdr Desktop`: remembered models, session folders and handoff notes.
+- `~/Library/Application Support/z3ode`: remembered models, session folders and handoff notes.
 
 ## License
 

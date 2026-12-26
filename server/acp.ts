@@ -47,7 +47,7 @@ export function createAcpAgent(spec: AcpSpec): Agent {
       const path = Bun.which(program!)
       if (!path) throw new Error(`这台电脑上没有 ${spec.name}`)
       const rpc = new Rpc([path, ...args], { notify, request, exit }, homedir())
-      await rpc.call("initialize", { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: "herdr-desktop", version: "0.1.0" } })
+      await rpc.call("initialize", { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: "z3ode", version: "0.1.0" } })
       return rpc
     })().catch((error) => {
       connection = undefined
