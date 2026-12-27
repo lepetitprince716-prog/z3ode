@@ -55,7 +55,7 @@ open build/z3ode.app
 - `server/chief/`: the chief's instructions and tools, the relay, the model table and the Herdr hosting.
 - `web/`: the interface.
 - `mac/`: the window, notifications, files dropped from other apps and on-device dictation.
-- `~/Library/Application Support/z3ode`: remembered models, session folders and handoff notes.
+- `~/Library/Application Support/z3ode`: remembered models, session titles and folders, and handoff notes.
 
 ## License
 

@@ -98,6 +98,9 @@ export const DICTATING = ["claude", "agy", "grok"] as const
 export type DictatingAgent = (typeof DICTATING)[number]
 export type DictationEvent = { state: "starting" | "listening" | "finishing" | "done"; text: string } | { state: "failed"; text: string; error: string }
 
+/** Items before the ones shown: how many, or "some" when nobody has counted them. */
+export type Earlier = number | "some"
+
 export type ServerEvent =
   | { t: "chief"; chief: Chief }
   /** Show these sessions side by side, in the named tab or the one in front. */
@@ -106,7 +109,7 @@ export type ServerEvent =
   | { t: "agents"; agents: AgentInfo[] }
   | { t: "sessions"; sessions: SessionMeta[] }
   | { t: "session"; session: SessionMeta }
-  | { t: "items"; key: string; items: Item[]; earlier: number; asks: Ask[]; startedAt: number | null }
+  | { t: "items"; key: string; items: Item[]; earlier: Earlier; asks: Ask[]; startedAt: number | null }
   | { t: "item"; key: string; item: Item }
   | { t: "delta"; key: string; id: string; text: string }
   | { t: "asks"; key: string; asks: Ask[] }
@@ -114,6 +117,8 @@ export type ServerEvent =
   | { t: "reply"; id: number; result?: unknown; error?: string }
 
 export type Requests = {
+  /** The conversations this window keeps on hand. Only these are held in memory and followed. */
+  watch: { params: { keys: string[] }; result: null }
   open: { params: { key: string; all?: boolean }; result: null }
   create: { params: { agent: AgentId; cwd: string; config: RunConfig; text: string; images: Image[] }; result: { key: string } }
   send: { params: { key: string; config: RunConfig; text: string; images: Image[] }; result: null }

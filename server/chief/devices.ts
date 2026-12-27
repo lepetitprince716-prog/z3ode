@@ -4,6 +4,7 @@ import type { Device } from "../../shared/protocol"
 /** Which machines there are is the user's business, so it is read from a file of theirs. */
 const SETTINGS = `${homedir()}/Library/Application Support/z3ode/devices.json`
 const FRESH_MS = 60_000
+const ANSWER_MS = 45_000
 
 type Settings = { command: string[]; names?: Record<string, string> }
 type Booking = { title: string; who: string; until: string | null }
@@ -33,7 +34,7 @@ async function ask(): Promise<Device[]> {
   const file = Bun.file(SETTINGS)
   if (!(await file.exists())) return []
   const { command, names } = (await file.json()) as Settings
-  const process = Bun.spawn(command, { stdout: "pipe", stderr: "ignore" })
+  const process = Bun.spawn(command, { stdout: "pipe", stderr: "ignore", timeout: ANSWER_MS })
   return toDevices(JSON.parse(await new Response(process.stdout).text()), names)
 }
 

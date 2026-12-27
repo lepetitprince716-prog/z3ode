@@ -10,7 +10,7 @@ import { ContextMeter } from "../composer/ContextMeter"
 import { ModelPicker } from "../composer/ModelPicker"
 import { PermissionPicker } from "../composer/PermissionPicker"
 import { AgentMark } from "../lib/AgentMark"
-import { request, useClient, useThread, useThreadLoaded } from "../lib/client"
+import { holdThread, openThread, request, useClient, useThread, useThreadLoaded } from "../lib/client"
 import { Transcript } from "./Transcript"
 import { useView } from "./view"
 
@@ -37,7 +37,9 @@ export function ThreadView({
   const activeElsewhere = !session.host && openedAt - session.updatedAt < 120_000
 
   useEffect(() => {
-    request("open", { key: session.key }).catch((e: Error) => setError(e.message))
+    const release = holdThread(session.key)
+    openThread(session.key).catch((e: Error) => setError(e.message))
+    return release
   }, [session.key])
 
   const send = async (text: string, images: Image[]) => {
@@ -55,9 +57,9 @@ export function ThreadView({
     <>
       <ChatContainerRoot className="relative min-h-0 flex-1">
         <ChatContainerContent className="mx-auto max-w-180 px-6 pt-4 pb-10">
-          {thread.earlier > 0 && (
+          {thread.earlier !== 0 && (
             <button onClick={() => void request("open", { key: session.key, all: true })} className="quiet-button mx-auto">
-              更早的 {thread.earlier} 条
+              {thread.earlier === "some" ? "更早的" : `更早的 ${thread.earlier} 条`}
             </button>
           )}
           {!loaded && !error && <p className="py-20 text-center text-muted-foreground">正在读取…</p>}

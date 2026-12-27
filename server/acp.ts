@@ -1,6 +1,7 @@
+import { readdirSync, statSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import type { AgentId, Context, Item, Permission, RunConfig } from "../shared/protocol"
-import { type Agent, clip, errorText, planStatus, pretty, type Sink } from "./agent"
+import { type Agent, clip, errorText, planStatus, pretty, type Sink, within } from "./agent"
 import { Rpc } from "./rpc"
 
 export type AcpSpec = {
@@ -10,6 +11,8 @@ export type AcpSpec = {
   /** The CLI's own mode for each permission. A missing `full` mode is answered here instead. */
   modes: Partial<Record<Permission, string>>
   permission: Permission
+  /** Where it keeps its conversations, below the home folder. */
+  records: string[]
 }
 
 type ToolItem = Extract<Item, { kind: "tool" }>
@@ -25,6 +28,9 @@ type Session = {
 type Command = { name: string; description: string }
 
 const IDLE_EXIT_MS = 90_000
+const RELIST_MS = 10 * 60_000
+/** A CLI still writes to its own records while it quits. */
+const LEAVING_MS = 3000
 
 const contentText = (c: any): string =>
   c?.type === "text" ? c.text : c?.type === "content" ? contentText(c.content) : c?.type === "diff" ? `${c.path}\n${c.newText}` : c?.type ? `[${c.type}]` : ""
@@ -32,38 +38,69 @@ const contentText = (c: any): string =>
 const fresh = (permission: Permission = "ask"): Session => ({ tools: new Map(), count: 0, permission })
 const settled = (i: Item): Item => (i.kind === "tool" && i.status === "running" ? { ...i, status: "ok" } : i)
 
-export function createAcpAgent(spec: AcpSpec): Agent {
+export function createAcpAgent(spec: AcpSpec, patience = 60_000): Agent {
   const sessions = new Map<string, Session>()
   const permissions = (["ask", "auto", "full"] as const).filter((p) => p !== "auto" || spec.modes.auto)
   let commands: Command[] = []
   let connection: Promise<Rpc> | undefined
+  let current: Rpc | undefined
   let idle: Timer | undefined
+  let calls = 0
+  let usedAt = 0
+  let listedAt = 0
+
+  /** These CLIs take hundreds of megabytes each, so one stays only while a conversation needs it. */
+  async function use<T>(work: (rpc: Rpc) => Promise<T>, byUser = true): Promise<T> {
+    calls++
+    if (byUser) usedAt = Date.now()
+    try {
+      const working = connect().then(work)
+      return await (byUser ? working : within(patience, working))
+    } finally {
+      calls--
+      if (byUser) usedAt = Date.now()
+      settle()
+    }
+  }
+
+  function settle() {
+    clearTimeout(idle)
+    if (calls || !connection || [...sessions.values()].some((s) => s.sink)) return
+    idle = setTimeout(() => {
+      const leaving = current
+      connection = current = undefined
+      listedAt = Date.now() + LEAVING_MS
+      leaving?.kill()
+    }, Math.max(1000, usedAt + IDLE_EXIT_MS - Date.now()))
+  }
 
   function connect(): Promise<Rpc> {
     clearTimeout(idle)
-    idle = setTimeout(sleep, IDLE_EXIT_MS)
-    connection ??= (async () => {
+    if (connection) return connection
+    const opening = (async () => {
       const [program, ...args] = spec.command
       const path = Bun.which(program!)
       if (!path) throw new Error(`这台电脑上没有 ${spec.name}`)
-      const rpc = new Rpc([path, ...args], { notify, request, exit }, homedir())
-      await rpc.call("initialize", { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: "z3ode", version: "0.1.0" } })
+      const rpc = new Rpc([path, ...args], { notify, request, exit: () => connection === opening && exit() }, homedir())
+      current = rpc
+      try {
+        await within(patience, rpc.call("initialize", { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: "z3ode", version: "0.1.0" } }))
+      } catch (error) {
+        rpc.kill()
+        throw error
+      }
       return rpc
-    })().catch((error) => {
-      connection = undefined
-      throw error
+    })()
+    connection = opening
+    opening.catch(() => {
+      if (connection === opening) connection = undefined
     })
-    return connection
+    return opening
   }
 
   function explain(error: Error): never {
     if (/authentication/i.test(error.message)) throw new Error(`${spec.name} 的登录失效了，在它自己的命令行里重新登录一次就能用。`)
     throw error
-  }
-
-  function sleep() {
-    if ([...sessions.values()].some((s) => s.sink)) idle = setTimeout(sleep, IDLE_EXIT_MS)
-    else void connection?.then((rpc) => rpc.kill())
   }
 
   function exit() {
@@ -163,22 +200,22 @@ export function createAcpAgent(spec: AcpSpec): Agent {
     return current
   }
 
-  async function replay(id: string, cwd: string) {
-    const rpc = await connect()
+  async function replay(rpc: Rpc, id: string, cwd: string) {
     const session: Session & { replay: Item[] } = { ...fresh(), replay: [] }
     sessions.set(id, session)
-    const { configOptions } = (await rpc.call("session/load", { sessionId: id, cwd, mcpServers: [] })) ?? {}
-    sessions.delete(id)
+    const { configOptions } = (await rpc.call("session/load", { sessionId: id, cwd, mcpServers: [] }).finally(() => sessions.delete(id))) ?? {}
     return { items: session.replay.map(settled), context: session.context?.used ? session.context : undefined, configOptions }
   }
 
   return {
-    awake: () => Boolean(connection),
-    async info() {
-      const rpc = await connect()
+    async worthListing() {
+      if (connection) return true
+      return Date.now() - listedAt > RELIST_MS && spec.records.some((path) => changedAt(`${homedir()}/${path}`) > listedAt)
+    },
+    info: () => use(async (rpc) => {
       const { sessionId, configOptions } = await rpc.call("session/new", { cwd: tmpdir(), mcpServers: [] })
       for (let waited = 0; !commands.length && waited < 1500; waited += 100) await Bun.sleep(100)
-      void rpc.call("session/close", { sessionId }).catch(() => {})
+      await Promise.race([rpc.call("session/close", { sessionId }).catch(() => {}), Bun.sleep(1000)])
       const model = optionOf(configOptions, "model")
       const thought = optionOf(configOptions, "thought_level")
       const efforts = thought ? flat(thought).map((o) => o.value) : []
@@ -193,15 +230,17 @@ export function createAcpAgent(spec: AcpSpec): Agent {
         canRename: false,
         canArchive: false,
       }
+    }, false),
+    list() {
+      listedAt = Date.now()
+      return use(async (rpc) => {
+        const { sessions: stored } = await rpc.call("session/list", {})
+        return stored.slice(0, 60).map((s: any) => ({ id: s.sessionId, title: s.title ?? "", cwd: s.cwd, updatedAt: Date.parse(s.updatedAt) || 0 }))
+      }, false)
     },
-    async list() {
-      const { sessions: stored } = await (await connect()).call("session/list", {})
-      return stored.slice(0, 60).map((s: any) => ({ id: s.sessionId, title: s.title ?? "", cwd: s.cwd, updatedAt: Date.parse(s.updatedAt) || 0 }))
-    },
-    load: (s) => replay(s.id, s.cwd),
-    async open(cwd, config, sink, resume) {
-      const rpc = await connect()
-      const started = resume ? { sessionId: resume, configOptions: (await replay(resume, cwd)).configOptions } : await rpc.call("session/new", { cwd, mcpServers: [] }).catch(explain)
+    load: (s) => use((rpc) => replay(rpc, s.id, s.cwd)),
+    open: (cwd, config, sink, resume) => use(async (rpc) => {
+      const started = resume ? { sessionId: resume, configOptions: (await replay(rpc, resume, cwd)).configOptions } : await rpc.call("session/new", { cwd, mcpServers: [] }).catch(explain)
       const id: string = started.sessionId
       const session: Session = { ...fresh(config.permission), sink }
       sessions.set(id, session)
@@ -236,10 +275,17 @@ export function createAcpAgent(spec: AcpSpec): Agent {
         },
         close() {
           sessions.delete(id)
+          settle()
         },
       }
-    },
+    }),
   }
+}
+
+function changedAt(path: string): number {
+  const stat = statSync(path, { throwIfNoEntry: false })
+  if (!stat?.isDirectory()) return stat?.mtimeMs ?? 0
+  return Math.max(stat.mtimeMs, ...readdirSync(path).map((name) => statSync(`${path}/${name}`, { throwIfNoEntry: false })?.mtimeMs ?? 0))
 }
 
 /** Select options may come in named groups. */

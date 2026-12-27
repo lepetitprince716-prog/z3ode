@@ -1,9 +1,14 @@
+import { linesOf } from "./lines"
+
 type Message = { id?: number | string; method?: string; params?: any; result?: any; error?: { message: string } }
+
+const ENDED = "The agent process ended."
 
 export class Rpc {
   private next = 0
   private waiting = new Map<number | string, { resolve(v: any): void; reject(e: Error): void }>()
   private process
+  private ended = false
 
   constructor(
     command: string[],
@@ -19,15 +24,9 @@ export class Rpc {
   }
 
   private async read() {
-    const decoder = new TextDecoder()
-    let buffer = ""
-    for await (const chunk of this.process.stdout) {
-      buffer += decoder.decode(chunk, { stream: true })
-      const lines = buffer.split("\n")
-      buffer = lines.pop()!
-      for (const line of lines) if (line.trim()) this.receive(JSON.parse(line))
-    }
-    for (const { reject } of this.waiting.values()) reject(new Error("The agent process ended."))
+    for await (const line of linesOf(this.process.stdout)) if (line.trim()) this.receive(JSON.parse(line))
+    this.ended = true
+    for (const { reject } of this.waiting.values()) reject(new Error(ENDED))
     this.waiting.clear()
     this.handlers.exit()
   }
@@ -54,6 +53,7 @@ export class Rpc {
   }
 
   call(method: string, params: object = {}): Promise<any> {
+    if (this.ended) return Promise.reject(new Error(ENDED))
     const id = ++this.next
     return new Promise((resolve, reject) => {
       this.waiting.set(id, { resolve, reject })

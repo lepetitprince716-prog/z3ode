@@ -15,6 +15,7 @@ import type { AgentInfo, Item, Model, Permission, PlanStep, RunConfig } from "..
 import { type Agent, clip, dataUrl, errorText, type Live, planStatus, pretty, type Role, type Sink, type Stored } from "./agent"
 import { unwrapped } from "./pasted"
 
+const HOME = process.env.CLAUDE_CONFIG_DIR ?? `${homedir()}/.claude`
 const EXECUTABLE = Bun.which("claude") ?? `${homedir()}/.local/bin/claude`
 
 const MODES: Record<Permission, PermissionMode> = { ask: "default", auto: "auto", full: "bypassPermissions" }
@@ -237,6 +238,8 @@ async function open(cwd: string, config: RunConfig, sink: Sink, resume?: string,
           for (const item of transcript.assistant(m.message.id, m.message.content)) if (item.kind === "tool" || item.kind === "plan") sink.item(item)
         } else if (m.type === "user") {
           for (const item of transcript.results(m.message.content)) sink.item(item)
+        } else if (m.type === "system" && m.subtype === "background_tasks_changed") {
+          sink.background(m.tasks.filter((t) => !t.ambient).length)
         } else if (m.type === "result") {
           const failed = m.subtype !== "success" || m.is_error
           sink.turnEnded(failed && !stopping ? ("result" in m ? m.result : m.errors.join("\n")) || m.subtype : undefined)
@@ -285,7 +288,7 @@ async function open(cwd: string, config: RunConfig, sink: Sink, resume?: string,
 }
 
 async function info(): Promise<AgentInfo> {
-  const settings = await Bun.file(`${homedir()}/.claude/settings.json`).json().catch(() => ({}))
+  const settings = await Bun.file(`${HOME}/settings.json`).json().catch(() => ({}))
   const inbox = new Inbox()
   const q = query({ prompt: inbox, options: base(homedir()) })
   const [supported, commands] = await Promise.all([q.supportedModels(), q.supportedCommands()]).finally(() => {
@@ -331,6 +334,10 @@ export const claude: Agent = {
     return sessions
       .filter((s) => !(s as { archived?: boolean }).archived)
       .map((s) => ({ id: s.sessionId, title: s.customTitle ?? s.summary, cwd: s.cwd ?? homedir(), updatedAt: s.lastModified }))
+  },
+  async record(s) {
+    for await (const path of new Bun.Glob(`*/${s.id}.jsonl`).scan({ cwd: `${HOME}/projects`, absolute: true })) return path
+    return null
   },
   load: async (s) => history(await getSessionMessages(s.id, { dir: s.cwd })),
   rename: (s, title) => renameSession(s.id, title, { dir: s.cwd }),

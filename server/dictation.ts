@@ -8,7 +8,7 @@ const READY_MS = 25_000
 const CONNECT_MS = 12_000
 const SETTLE_MS = 700
 const FINISH_MS = 8_000
-const IDLE_MS = 10 * 60_000
+const IDLE_MS = 3 * 60_000
 const HOLD_REPEAT_MS = 40
 
 type Keys = { hold: string } | { start: string; stop: string }

@@ -6,11 +6,14 @@ const SOCKET = process.env.HERDR_SOCKET_PATH ?? `${homedir()}/.config/herdr/herd
 
 export type HerdrAgent = { pane: string; agent: AgentId; session: string; status: Status; title: string; cwd: string }
 
+const REPLY_MS = 5000
+
 const STATUS: Record<string, Status> = { working: "running", blocked: "waiting" }
 
 function call(method: string): Promise<any> {
   return new Promise((resolve, reject) => {
     let reply = ""
+    setTimeout(() => reject(new Error("Herdr did not answer")), REPLY_MS).unref()
     Bun.connect({
       unix: SOCKET,
       socket: {
@@ -46,7 +49,10 @@ export const herdr = async (...args: string[]): Promise<any> => JSON.parse(await
 
 const known = (name: string): name is AgentId => (AGENT_IDS as readonly string[]).includes(name)
 
+const FRESH_MS = 15_000
+const RETRY_MS = 5000
 const claudePids = new Map<string, number>()
+const missed = new Map<string, number>()
 
 /** Herdr may not know a Claude pane's session, and Claude records it under its own process id. */
 async function claudeSession(pane: string): Promise<string | null> {
@@ -57,19 +63,21 @@ async function claudeSession(pane: string): Promise<string | null> {
   const known = claudePids.get(pane)
   const session = known && (await read(known))
   if (session) return session
+  if (Date.now() - (missed.get(pane) ?? 0) < RETRY_MS) return null
+  missed.set(pane, Date.now())
   const { result } = JSON.parse(await command("pane", "process-info", "--pane", pane))
   const pid: number = result.process_info.foreground_process_group_id
   claudePids.set(pane, pid)
   return read(pid)
 }
 
-const CODEX_FRESH_MS = 10_000
 const codexSessions = new Map<string, { at: number; session: string | null }>()
 
 /** Codex tells Herdr its session through a hook the user may not have approved. Its open record says it too. */
 async function codexSession(pane: string): Promise<string | null> {
   const known = codexSessions.get(pane)
-  if (known && Date.now() - known.at < CODEX_FRESH_MS && known.session) return known.session
+  if (known && Date.now() - known.at < (known.session ? FRESH_MS : RETRY_MS)) return known.session
+  codexSessions.set(pane, { at: Date.now(), session: null })
   const { process_info } = await herdr("pane", "process-info", "--pane", pane)
   const files = await new Response(Bun.spawn(["lsof", "-Fn", "-p", String(process_info.foreground_process_group_id)], { stdout: "pipe", stderr: "ignore" }).stdout).text()
   const session = /rollout-[\dT-]+?-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl/.exec(files)?.[1] ?? null
@@ -82,6 +90,7 @@ const FIND: Partial<Record<AgentId, (pane: string) => Promise<string | null>>> =
 export async function herdrAgents(): Promise<HerdrAgent[]> {
   if (!existsSync(SOCKET)) return []
   const { agents } = await call("agent.list")
+  for (const seen of [claudePids, missed, codexSessions]) for (const pane of seen.keys()) if (!agents.some((a: any) => a.pane_id === pane)) seen.delete(pane)
   const found = await Promise.all(
     agents
       .filter((a: any) => known(a.agent))

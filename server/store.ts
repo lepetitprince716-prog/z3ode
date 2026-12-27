@@ -2,12 +2,13 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import type { Saved } from "./chief/chief"
 import type { AgentId, AgentInfo, Item, RunConfig, SessionMeta } from "../shared/protocol"
+import type { Stored } from "./agent"
 
 type Known = { cwd: string; title: string; config: RunConfig }
 /** Raise this when AgentInfo changes shape, so that an older cache is ignored. */
 const INFOS_VERSION = 2
 
-type State = { chief?: Saved;  cachedInfos?: { version: number; infos: AgentInfo[] }; windows?: Record<string, number>; agents: Partial<Record<AgentId, RunConfig>>; sessions: Record<string, Known> }
+type State = { chief?: Saved; lists?: Partial<Record<AgentId, Stored[]>>; cachedInfos?: { version: number; infos: AgentInfo[] }; windows?: Record<string, number>; agents: Partial<Record<AgentId, RunConfig>>; sessions: Record<string, Known> }
 
 export class Store {
   private state: State = { agents: {}, sessions: {} }
@@ -48,6 +49,14 @@ export class Store {
     const said = items.flatMap((i) => (i.kind === "user" ? [`## 用户\n\n${i.text}`] : i.kind === "text" ? [`## ${session.agent}\n\n${i.text}`] : []))
     writeFileSync(path, `# ${session.title}\n\n文件夹：${session.cwd}\n\n${said.slice(-60).join("\n\n")}\n`, { mode: 0o600 })
     return path
+  }
+
+  list = (agent: AgentId) => this.state.lists?.[agent] ?? []
+
+  saveList(agent: AgentId, list: Stored[]) {
+    if (JSON.stringify(list) === JSON.stringify(this.list(agent))) return
+    this.state.lists = { ...this.state.lists, [agent]: list }
+    this.save()
   }
 
   infos = () => (this.state.cachedInfos?.version === INFOS_VERSION ? this.state.cachedInfos.infos : [])

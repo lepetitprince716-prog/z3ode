@@ -131,12 +131,30 @@ async function request(method: string, p: any): Promise<unknown> {
 
 const settings = (config: RunConfig) => ({ model: config.model, approvalPolicy: POLICY[config.permission].approvalPolicy })
 
+const ITEMS_PER_CALL = 100
+const RECENT = 300
+const MOST = 3000
+
+/** Newest first in the calls, oldest first in the answer. Long threads hold more than is worth reading at once. */
+async function items(threadId: string, wanted: number) {
+  const rpc = await connect()
+  const found: any[] = []
+  let cursor: string | null = null
+  do {
+    const page: any = await rpc.call("thread/items/list", { threadId, limit: ITEMS_PER_CALL, sortDirection: "desc", cursor })
+    found.push(...page.data)
+    cursor = page.nextCursor
+  } while (cursor && found.length < wanted)
+  return { items: found.reverse().map((e) => e.item), more: cursor !== null }
+}
+
 const RECORD_TAIL = 4 * 1024 * 1024
+
+const recordOf = async (id: string): Promise<string | null> => (await (await connect()).call("thread/read", { threadId: id })).thread.path
 
 /** The app server lists turns without their model, but the thread's record has it. */
 async function lastUsed(id: string) {
-  const { thread } = await (await connect()).call("thread/read", { threadId: id })
-  const record = Bun.file(thread.path)
+  const record = Bun.file((await recordOf(id))!)
   const line = (await record.slice(Math.max(0, record.size - RECORD_TAIL)).text()).split("\n").findLast((l) => l.includes('"type":"turn_context"') && l.startsWith("{"))
   if (!line) return
   const { model, effort } = JSON.parse(line).payload
@@ -178,13 +196,10 @@ export const codex: Agent = {
     const { data } = await (await connect()).call("thread/list", { limit: 100 })
     return data.map((t: any) => ({ id: t.id, title: t.name ?? t.preview.split("\n")[0], cwd: t.cwd, updatedAt: (t.recencyAt ?? t.updatedAt) * 1000 }))
   },
-  async load(session) {
-    const rpc = await connect()
-    const [{ data }, used] = await Promise.all([
-      rpc.call("thread/turns/list", { threadId: session.id, limit: 60, sortDirection: "desc", itemsView: "full" }),
-      lastUsed(session.id).catch(() => undefined),
-    ])
-    return { used, items: data.reverse().flatMap((t: any) => t.items.flatMap(toItem)).filter((i: Item) => i.kind !== "thinking" || i.text) }
+  record: (s) => recordOf(s.id),
+  async load(session, all) {
+    const [found, used] = await Promise.all([items(session.id, all ? MOST : RECENT), lastUsed(session.id).catch(() => undefined)])
+    return { used, more: found.more && !all, items: found.items.flatMap(toItem).filter((i) => i.kind !== "thinking" || i.text) }
   },
   async open(cwd, config, sink, resume, role) {
     const rpc = await connect()

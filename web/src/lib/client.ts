@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from "react"
 import { native } from "./native"
-import type { AgentInfo, Ask, Chief, DictationEvent, Item, Requests, ServerEvent, SessionMeta } from "../../../shared/protocol"
+import type { AgentInfo, Ask, Chief, DictationEvent, Earlier, Item, Requests, ServerEvent, SessionMeta } from "../../../shared/protocol"
 
-export type Thread = { items: Item[]; earlier: number; asks: Ask[]; startedAt: number | null }
+export type Thread = { items: Item[]; earlier: Earlier; asks: Ask[]; startedAt: number | null }
 type State = { connected: boolean; agents: AgentInfo[]; sessions: SessionMeta[]; threads: Record<string, Thread>; chief: Chief | null }
 
 let state: State = { connected: false, agents: [], sessions: [], threads: {}, chief: null }
@@ -101,6 +101,7 @@ export function connect() {
   ws.onopen = () => {
     failures = 0
     state = { ...state, connected: true }
+    void request("watch", { keys: kept() })
     for (const key of Object.keys(state.threads)) void request("open", { key })
     for (const l of listeners) l()
   }
@@ -129,6 +130,39 @@ export function request<K extends keyof Requests>(method: K, params: Requests[K]
     pending.set(id, { resolve, reject })
     socket.send(JSON.stringify({ id, method, params }))
   })
+}
+
+const RECENT = 4
+const shown = new Map<string, number>()
+/** Most recent last. */
+let looked: string[] = []
+
+const kept = () => {
+  const recent = looked.filter((key) => !shown.has(key)).slice(-RECENT)
+  return looked.filter((key) => shown.has(key) || recent.includes(key))
+}
+
+function follow() {
+  looked = kept()
+  state = { ...state, threads: Object.fromEntries(Object.entries(state.threads).filter(([key]) => looked.includes(key))) }
+  if (state.connected) void request("watch", { keys: looked }).catch(() => {})
+}
+
+/** Conversations on screen and the last few before them stay in memory. */
+export function openThread(key: string): Promise<null> {
+  looked = [...looked.filter((k) => k !== key), key]
+  follow()
+  return request("open", { key })
+}
+
+export function holdThread(key: string): () => void {
+  shown.set(key, (shown.get(key) ?? 0) + 1)
+  return () => {
+    const left = shown.get(key)! - 1
+    if (left) shown.set(key, left)
+    else shown.delete(key)
+    follow()
+  }
 }
 
 const subscribe = (l: () => void) => {

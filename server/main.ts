@@ -4,7 +4,7 @@ import { join, normalize } from "node:path"
 import type { Requests } from "../shared/protocol"
 import { errorText } from "./agent"
 import { serveMcp } from "./chief/mcp"
-import { Hub } from "./hub"
+import { Hub, type Viewer } from "./hub"
 import { Store } from "./store"
 
 const token = process.env.Z3ODE_TOKEN
@@ -18,7 +18,7 @@ const chiefToken = crypto.randomUUID()
 // The page keeps its layout per origin, so the port stays the same between launches when it is free.
 const PORT = 47_831
 const serve = (port: number) =>
-  Bun.serve<{ leave?: () => void }>({
+  Bun.serve<{ viewer?: Viewer }>({
     hostname: "127.0.0.1",
     port,
     async fetch(request, server) {
@@ -36,16 +36,19 @@ const serve = (port: number) =>
     },
     websocket: {
       maxPayloadLength: 64 * 1024 * 1024,
+      // A window that stops reading is cut off and catches up when it connects again.
+      backpressureLimit: 64 * 1024 * 1024,
+      closeOnBackpressureLimit: true,
       open(ws) {
-        ws.data.leave = hub.join((event) => void ws.send(JSON.stringify(event)))
+        ws.data.viewer = hub.join((event) => void ws.send(JSON.stringify(event)))
       },
       close(ws) {
-        ws.data.leave?.()
+        if (ws.data.viewer) hub.leave(ws.data.viewer)
       },
       async message(ws, raw) {
         const { id, method, params } = JSON.parse(String(raw)) as { id: number; method: keyof Requests; params: never }
         try {
-          ws.send(JSON.stringify({ t: "reply", id, result: await hub.handlers[method](params) }))
+          ws.send(JSON.stringify({ t: "reply", id, result: await hub.handlers[method](params, ws.data.viewer!) }))
         } catch (error) {
           ws.send(JSON.stringify({ t: "reply", id, error: errorText(error) }))
         }

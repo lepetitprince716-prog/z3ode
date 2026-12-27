@@ -4,7 +4,7 @@ import { Composer } from "./composer/Composer"
 import { openComposer, useFloating } from "./composer/floating"
 import { ModelPicker } from "./composer/ModelPicker"
 import { PermissionPicker } from "./composer/PermissionPicker"
-import { request, useClient } from "./lib/client"
+import { openThread, request, useClient } from "./lib/client"
 import { folderName } from "./lib/labels"
 import { FolderPicker, foldersOf } from "./FolderPicker"
 import { PaneBar } from "./panes/PaneBar"
@@ -38,7 +38,7 @@ export function NewThread(p: {
       localStorage.setItem("agent", agent.id)
       localStorage.setItem("cwd", cwd)
       const { key } = await request("create", { agent: agent.id, cwd, config, text, images })
-      await request("open", { key })
+      await openThread(key)
       p.onCreated(key)
     } finally {
       setBusy(false)

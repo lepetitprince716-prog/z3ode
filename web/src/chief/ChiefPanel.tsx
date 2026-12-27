@@ -6,7 +6,7 @@ import { ChatContainerContent, ChatContainerRoot } from "@/components/ui/chat-co
 import { Composer } from "../composer/Composer"
 import { ContextMeter } from "../composer/ContextMeter"
 import { cheapFirst, ModelPicker } from "../composer/ModelPicker"
-import { request, useClient, useThread } from "../lib/client"
+import { holdThread, openThread, request, useClient, useThread } from "../lib/client"
 import { JumpToEnd } from "../thread/ThreadView"
 import { Transcript } from "../thread/Transcript"
 import { Devices } from "./Devices"
@@ -38,7 +38,10 @@ export function ChiefPanel(p: { chief: Chief; sessions: SessionMeta[]; onTalk(ke
   const forwarding = chief.mode === "forward"
 
   useEffect(() => {
-    if (chief.key) void request("open", { key: chief.key }).catch(() => {})
+    if (!chief.key) return
+    const release = holdThread(chief.key)
+    void openThread(chief.key).catch(() => {})
+    return release
   }, [chief.key])
 
   const setWorker = (agent: AgentId, config: RunConfig) => void request("chiefSet", { worker: { agent, config } })

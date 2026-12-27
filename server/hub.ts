@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
-import { AGENT_IDS as IDS, type AgentId, type AgentInfo, type Answer, type Ask, type Context, type Image, type Item, type Requests, type RunConfig, type ServerEvent, type SessionMeta } from "../shared/protocol"
-import { dataUrl, errorText, type Live, type Role, type Sink, type Stored } from "./agent"
+import { stat } from "node:fs/promises"
+import { AGENT_IDS as IDS, type AgentId, type AgentInfo, type Answer, type Ask, type Context, type Earlier, type Image, type Item, type Requests, type RunConfig, type ServerEvent, type SessionMeta } from "../shared/protocol"
+import { dataUrl, errorText, type Live, type Role, type Sink, type Stored, within } from "./agent"
 import { activity } from "../shared/describe"
 import { AGENTS } from "./agents"
 import { Chief } from "./chief/chief"
@@ -15,11 +16,22 @@ import { Store } from "./store"
 const FIRST: AgentId[] = ["claude", "codex"]
 const HERDR_POLL_MS = 2000
 const PAGE = 300
-const IDLE_CLOSE_MS = 30 * 60_000
+const LIST_MS = 90_000
+const IDLE_CLOSE_MS = 10 * 60_000
+/** A command left in the background, such as a server, may never end by itself. */
+const BACKGROUND_CLOSE_MS = 2 * 60 * 60_000
+/** A long conversation keeps this many items between turns, and its record has the rest. */
+const HELD = 600
+/** Reading a conversation again may take one part in this many of the time. */
+const RELOAD_SHARE = 10
+const UNRECORDED_RELOAD_MS = 15_000
 
 type Open = {
   meta: SessionMeta
   items: Map<string, Item> | null
+  /** The record has items from before these. */
+  more?: boolean
+  background?: number
   live?: Live
   opening?: Promise<Live>
   asks: Map<string, { ask: Ask; resolve(answer: Answer): void }>
@@ -27,9 +39,14 @@ type Open = {
   usedAt: number
   pane?: string
   reloading?: boolean
+  /** What was read last, and when reading again is worth it. */
+  read?: { stamp: string | null; at: number; restUntil: number }
+  stale?: boolean
+  record?: string | null
   used?: { model: string; effort?: string }
 }
 
+export type Viewer = { send(event: ServerEvent): void; keys: Set<string> }
 type Extra = { wire?: string; kind?: "note"; role?: Role; title?: string }
 
 const keyOf = (agent: AgentId, id: string) => `${agent}:${id}`
@@ -37,11 +54,13 @@ const keyOf = (agent: AgentId, id: string) => `${agent}:${id}`
 export class Hub {
   private sessions = new Map<string, Open>()
   private infos = new Map<AgentId, AgentInfo>()
-  private viewers = new Set<(event: ServerEvent) => void>()
+  private viewers = new Set<Viewer>()
+  private listSent = ""
 
   private dictation: Dictation
   readonly chief: Chief
   private listed: Promise<unknown> = Promise.resolve()
+  private started = false
 
   constructor(
     private store: Store,
@@ -69,19 +88,48 @@ export class Hub {
     )
     this.dictation = new Dictation(folder, (event) => this.emit({ t: "dictation", event }))
     for (const info of store.infos()) this.infos.set(info.id, info)
-    setInterval(() => this.sleepIdle(), 60_000)
+    for (const id of IDS) if (!FIRST.includes(id)) this.applyList(id, store.list(id))
+    setInterval(() => {
+      this.sleepIdle()
+      this.dropUnwatched()
+    }, 60_000)
   }
 
-  join(send: (event: ServerEvent) => void) {
-    this.viewers.add(send)
+  join(send: (event: ServerEvent) => void): Viewer {
+    const viewer = { send, keys: new Set<string>() }
+    this.viewers.add(viewer)
     send({ t: "agents", agents: this.agents() })
     send({ t: "sessions", sessions: this.list() })
     send({ t: "chief", chief: this.chief.current })
-    return () => void this.viewers.delete(send)
+    return viewer
+  }
+
+  leave(viewer: Viewer) {
+    this.viewers.delete(viewer)
+    this.dropUnwatched()
   }
 
   private emit(event: ServerEvent) {
-    for (const send of this.viewers) send(event)
+    for (const viewer of this.viewers) if (!("key" in event) || viewer.keys.has(event.key)) viewer.send(event)
+  }
+
+  private emitList() {
+    const sessions = this.list()
+    const now = JSON.stringify(sessions)
+    if (now === this.listSent) return
+    this.listSent = now
+    this.emit({ t: "sessions", sessions })
+  }
+
+  private watched = (key: string) => [...this.viewers].some((v) => v.keys.has(key))
+
+  /** What is on disk is read again when someone looks, so memory follows what is on screen. */
+  private dropUnwatched() {
+    for (const s of this.sessions.values()) {
+      if (!s.items || s.live || s.opening || s.reloading || (s.startedAt && !s.pane) || this.watched(s.meta.key)) continue
+      s.items = null
+      s.more = s.read = s.stale = undefined
+    }
   }
 
   private agents = () =>
@@ -111,6 +159,7 @@ export class Hub {
     }
     await Promise.all(FIRST.map(prepare))
     for (const id of IDS) if (!FIRST.includes(id)) await prepare(id)
+    this.started = true
   }
 
   private async watchHerdr() {
@@ -141,7 +190,8 @@ export class Hub {
       if ((a.status === "idle") !== (s.startedAt === null)) this.setTurn(s, a.status === "idle" ? null : Date.now())
       if (a.status === "waiting") void this.askFromHerdr(s, a.pane)
       else if (s.asks.size) this.clearAsks(s)
-      if (s.items && (a.status !== "idle" || before.status !== a.status)) void this.reload(s)
+      if (!s.read?.stamp && (before.status !== a.status || (a.status !== "idle" && Date.now() - (s.read?.at ?? 0) > UNRECORDED_RELOAD_MS))) s.stale = true
+      if (s.items && this.watched(key)) void this.reload(s)
     }
     this.chief.hosted(agents)
     for (const s of this.sessions.values()) {
@@ -167,24 +217,67 @@ export class Hub {
     this.emit({ t: "asks", key: s.meta.key, asks: [] })
   }
 
+  private async stamp(s: Open): Promise<string | null> {
+    s.record ??= (await AGENTS[s.meta.agent].record?.(this.stored(s)).catch(() => null)) ?? null
+    const file = s.record && (await stat(s.record).catch(() => null))
+    return file ? `${file.size}:${file.mtimeMs}` : null
+  }
+
   private async reload(s: Open) {
-    if (s.reloading) return
+    if (s.reloading || s.live || (s.read && Date.now() < s.read.restUntil)) return
     s.reloading = true
     try {
-      const loaded = await this.load(s)
+      const stamp = await this.stamp(s)
+      if (!s.stale && (stamp === null || stamp === s.read?.stamp)) return
+      const before = [...(s.items?.values() ?? [])]
+      await this.read(s, stamp)
       if (s.live) return
-      s.items = new Map(loaded.items.map((i) => [i.id, i]))
-      this.setUsed(s, loaded.used)
-      if (loaded.context) this.setContext(s, loaded.context)
       this.noteActivity(s)
-      await this.open(s.meta.key)
+      this.emitChanges(s, before)
+    } catch {
+      // The record is being replaced. The next look finds it.
     } finally {
       s.reloading = false
     }
   }
 
+  private async read(s: Open, stamp: string | null, all = false) {
+    const begun = Date.now()
+    s.stale = false
+    const loaded = await this.load(s, all).catch((error) => {
+      s.stale = true
+      throw error
+    })
+    // Words sent in the meantime are not in the record yet.
+    if (s.items && (s.opening || (s.startedAt && !s.pane) || (s.live && !all))) return
+    const now = Date.now()
+    s.read = { stamp, at: now, restUntil: now + (now - begun) * RELOAD_SHARE }
+    s.items = new Map(loaded.items.map((i) => [i.id, i]))
+    s.more = loaded.more
+    this.setUsed(s, loaded.used)
+    if (loaded.context) this.setContext(s, loaded.context)
+  }
+
+  /** Sends only what is new when the conversation has grown at its end. */
+  private emitChanges(s: Open, before: Item[]) {
+    const now = [...(s.items?.values() ?? [])]
+    const from = before.findIndex((i) => i.id === now[0]?.id)
+    const known = before.slice(from)
+    if (from < 0 || known.some((i, n) => i.id !== now[n]?.id)) return this.show(s)
+    now.forEach((item, n) => {
+      if (n >= known.length || (n >= now.length - PAGE && JSON.stringify(item) !== JSON.stringify(known[n]))) this.emit({ t: "item", key: s.meta.key, item })
+    })
+  }
+
   private async refreshAgent(agent: AgentId) {
-    const stored = (await AGENTS[agent].list()).map((s) => ({ ...s, title: (this.store.title(keyOf(agent, s.id)) ?? s.title).replace(/^#+\s*/, "") }))
+    const list = await within(LIST_MS, AGENTS[agent].list())
+    if (!FIRST.includes(agent)) this.store.saveList(agent, list)
+    this.applyList(agent, list)
+    this.emitList()
+  }
+
+  private applyList(agent: AgentId, list: Stored[]) {
+    const stored = list.map((s) => ({ ...s, title: (this.store.title(keyOf(agent, s.id)) ?? s.title).replace(/^#+\s*/, "") }))
     const seen = new Set<string>()
     for (const s of stored) {
       const key = keyOf(agent, s.id)
@@ -200,14 +293,23 @@ export class Hub {
       }
       const changed = s.updatedAt > known.meta.updatedAt
       known.meta = { ...known.meta, title: s.title || known.meta.title, updatedAt: Math.max(s.updatedAt, known.meta.updatedAt) }
-      if (changed && !known.live && known.items) void this.reload(known)
+      if ((changed || known.stale) && !known.live && known.items && this.watched(key)) {
+        known.stale = true
+        void this.reload(known)
+      }
     }
     for (const [key, s] of this.sessions) if (s.meta.agent === agent && !seen.has(key) && !s.live && !s.opening && !s.pane) this.sessions.delete(key)
-    this.emit({ t: "sessions", sessions: this.list() })
   }
 
+  /** Resting CLIs take turns, so that no more than one is woken at a time. */
+  private refreshing: Promise<null> | null = null
   refresh() {
-    return Promise.all(IDS.filter((id) => AGENTS[id].awake?.() ?? true).map((id) => this.refreshAgent(id).catch(() => {}))).then(() => null)
+    this.refreshing ??= (async () => {
+      await Promise.all(FIRST.map((id) => this.refreshAgent(id).catch(() => {})))
+      if (this.started) for (const id of IDS) if (!FIRST.includes(id) && (await AGENTS[id].worthListing!())) await this.refreshAgent(id).catch(() => {})
+      return null
+    })().finally(() => (this.refreshing = null))
+    return this.refreshing
   }
 
   private get(key: string): Open {
@@ -225,8 +327,8 @@ export class Hub {
     this.patch(s, { config: { ...info.defaults, ...s.meta.config, model: used.model, effort: used.effort ?? known ?? model?.defaultEffort ?? "" } })
   }
 
-  private async load(s: Open) {
-    const loaded = await AGENTS[s.meta.agent].load(this.stored(s))
+  private async load(s: Open, all = false) {
+    const loaded = await AGENTS[s.meta.agent].load(this.stored(s), all)
     if (s.meta.cwd !== this.chiefFolder) return loaded
     const items = loaded.items.map((i): Item => {
       if (i.kind !== "user") return i
@@ -247,24 +349,24 @@ export class Hub {
   }
 
   private async reloadItems(s: Open) {
-    if (s.live) return
-    s.items = new Map((await this.load(s)).items.map((i) => [i.id, i]))
+    if (!s.live) await this.read(s, await this.stamp(s))
   }
 
   private stored = (s: Open): Stored => ({ id: s.meta.id, title: s.meta.title, cwd: s.meta.cwd, updatedAt: s.meta.updatedAt })
 
   async open(key: string, all = false) {
     const s = this.get(key)
-    if (!s.items) {
-      const loaded = await this.load(s)
-      s.items ??= new Map(loaded.items.map((i) => [i.id, i]))
-      this.setUsed(s, loaded.used)
-      if (loaded.context) this.setContext(s, loaded.context)
-    }
-    const items = [...s.items.values()]
-    const shown = all ? items : items.slice(-PAGE)
-    this.emit({ t: "items", key, items: shown, earlier: items.length - shown.length, asks: [...s.asks.values()].map((a) => a.ask), startedAt: s.startedAt })
+    const older = all && s.more && !s.startedAt
+    if (!s.items || older || (s.stale && !s.live && !s.startedAt)) await this.read(s, await this.stamp(s), older)
+    this.show(s, all)
     return null
+  }
+
+  private show(s: Open, all = false) {
+    const items = [...(s.items?.values() ?? [])]
+    const shown = all ? items : items.slice(-PAGE)
+    const earlier: Earlier = s.more ? "some" : items.length - shown.length
+    this.emit({ t: "items", key: s.meta.key, items: shown, earlier, asks: [...s.asks.values()].map((a) => a.ask), startedAt: s.startedAt })
   }
 
   private patch(s: Open, patch: Partial<SessionMeta>) {
@@ -312,8 +414,15 @@ export class Hub {
       this.setTurn(s, null)
       this.noteActivity(s)
       this.patch(s, { status: "idle", updatedAt: Date.now() })
+      if (AGENTS[s.meta.agent].record && s.items && s.items.size > HELD * 2) {
+        s.items = new Map([...s.items].slice(-HELD))
+        s.more = true
+      }
     }
     return {
+      background: (count) => {
+        s.background = count
+      },
       item: (item) => {
         const before = s.items?.get(item.id)
         // A start event can arrive empty after deltas; the text already shown stays.
@@ -342,6 +451,7 @@ export class Hub {
       },
       closed: (error) => {
         s.live = undefined
+        s.background = 0
         s.meta = { ...s.meta, host: null }
         if (s.startedAt || error) finish(error)
       },
@@ -395,6 +505,7 @@ export class Hub {
     const s = this.get(key)
     if (s.pane) {
       await herdrPrompt(s.pane, [p.text, ...saveImages(p.images)].filter(Boolean).join("\n"))
+      s.stale = true
       void this.reload(s)
       return null
     }
@@ -404,7 +515,12 @@ export class Hub {
     return null
   }
 
-  readonly handlers: { [K in keyof Requests]: (p: Requests[K]["params"]) => Promise<Requests[K]["result"]> } = {
+  readonly handlers: { [K in keyof Requests]: (p: Requests[K]["params"], viewer: Viewer) => Promise<Requests[K]["result"]> } = {
+    watch: async (p, viewer) => {
+      viewer.keys = new Set(p.keys)
+      this.dropUnwatched()
+      return null
+    },
     open: (p) => this.open(p.key, p.all),
     dictate: async (p) => {
       if (p.action === "start") void this.dictation.start(p.agent)
@@ -471,7 +587,7 @@ export class Hub {
     },
     handoff: async (p) => {
       const s = this.get(p.key)
-      if (!s.items) await this.open(p.key)
+      if (!s.items || (s.more && !s.startedAt)) await this.read(s, await this.stamp(s), true)
       return { path: this.store.writeHandoff(s.meta, [...s.items!.values()]) }
     },
     archive: async (p) => {
@@ -479,22 +595,23 @@ export class Hub {
       s.live?.close()
       await AGENTS[s.meta.agent].archive?.(this.stored(s))
       this.sessions.delete(p.key)
-      this.emit({ t: "sessions", sessions: this.list() })
+      this.emitList()
       return null
     },
   }
 
   private sleepIdle() {
     for (const s of this.sessions.values()) {
-      if (!s.live || s.startedAt || s.asks.size || Date.now() - s.usedAt < IDLE_CLOSE_MS) continue
+      if (!s.live || s.startedAt || s.asks.size || Date.now() - s.usedAt < (s.background ? BACKGROUND_CLOSE_MS : IDLE_CLOSE_MS)) continue
       s.live.close()
       s.live = undefined
+      s.background = 0
       this.patch(s, { host: null })
     }
   }
 
   get unattended() {
-    return !this.viewers.size && ![...this.sessions.values()].some((s) => s.live && (s.startedAt || s.asks.size))
+    return !this.viewers.size && ![...this.sessions.values()].some((s) => s.live && (s.startedAt || s.asks.size || (s.background && Date.now() - s.usedAt < BACKGROUND_CLOSE_MS)))
   }
 
   close() {
